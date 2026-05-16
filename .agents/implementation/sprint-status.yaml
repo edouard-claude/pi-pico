@@ -1,0 +1,38 @@
+generated: 2026-05-16
+last_updated: 2026-05-16
+project: pico-nats-companion
+story_location: .agents/implementation/stories
+
+development_status:
+  epic-001: backlog
+  story-001-01: review
+  story-001-02: backlog
+  story-001-03: backlog
+  story-001-04: backlog
+  epic-001-retrospective: optional
+
+  epic-002: backlog
+  story-002-01: backlog
+  story-002-02: backlog
+  story-002-03: backlog
+  story-002-04: backlog
+  story-002-05: backlog
+  epic-002-retrospective: optional
+
+  epic-003: backlog
+  story-003-01: backlog
+  story-003-02: backlog
+  story-003-03: backlog
+  epic-003-retrospective: optional
+
+# Auto-generated from epic files. DO NOT edit manually — flow-sprint regenerates.
+dependencies:
+  story-001-02: [story-001-01]
+  story-001-03: [story-001-01, story-001-02]
+  story-001-04: [story-001-02]
+  story-002-02: [story-002-01]
+  story-002-03: [story-002-01, story-002-02]
+  story-002-04: [story-002-03]
+  story-002-05: [story-002-01, story-002-02]
+  story-003-02: [story-001-04]
+  story-003-03: [story-001-01, story-001-02, story-001-03, story-001-04, story-002-01, story-002-02, story-002-03, story-002-04, story-002-05, story-003-01, story-003-02]
