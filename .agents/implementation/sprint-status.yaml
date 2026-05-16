@@ -4,11 +4,11 @@ project: pico-nats-companion
 story_location: .agents/implementation/stories
 
 development_status:
-  epic-001: backlog
+  epic-001: done
   story-001-01: done
   story-001-02: done
   story-001-03: done
-  story-001-04: backlog
+  story-001-04: done
   epic-001-retrospective: optional
 
   epic-002: backlog

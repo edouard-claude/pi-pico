@@ -7,9 +7,23 @@ import (
 	"time"
 )
 
-// picoID is the hardware identity constant for this Pico device.
-// Overridable via -ldflags "-X main.picoID=pico-XX" in story-001-04.
-const picoID = "pico-01"
+// picoID is the hardware identity for this Pico device.
+// Set at init time. For host tests, it defaults to "pico-01".
+// For firmware builds, it is overridden by zgen_pico_config.go.
+var picoID string
+
+// natsDisplaySubject returns the NATS subject for display commands,
+// dynamically embedding the current picoID (which may be overridden
+// by a generated config file at init time).
+func natsDisplaySubject() string {
+	return "pico." + picoID + ".display"
+}
+
+// natsStatusSubject returns the NATS subject for heartbeat/status,
+// dynamically embedding the current picoID.
+func natsStatusSubject() string {
+	return "pico." + picoID + ".status"
+}
 
 // displayMsg is the wire format for display commands received over NATS.
 type displayMsg struct {

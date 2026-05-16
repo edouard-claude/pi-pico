@@ -17,17 +17,18 @@ import (
 	"github.com/soypat/lneto/tcp"
 )
 
-// WiFi + NATS configuration
-const (
+// WiFi + NATS configuration.
+// Values may be overridden at build time via a generated zgen_pico_config.go
+// file that sets these vars in an init() function.
+var (
 	wifiSSID     = "TamarunPublic"
 	wifiPassword = ""
 	natsHost     = "demo.nats.io"
-	natsPort     = 4222
-
-	natsDisplaySubject   = "pico." + picoID + ".display"
-	natsStatusSubject    = "pico." + picoID + ".status"
-	natsDiscoverySubject = "pico.discovery"
 )
+const natsPort = 4222
+
+// NATS subject names.
+const natsDiscoverySubject = "pico.discovery"
 
 // OLED pins
 var (
@@ -417,7 +418,8 @@ func runNATS() {
 			continue
 		}
 
-		_, err = conn.Write([]byte("SUB " + natsDisplaySubject + " 1\r\n"))
+		displaySubj := natsDisplaySubject()
+		_, err = conn.Write([]byte("SUB " + displaySubj + " 1\r\n"))
 		if err != nil {
 			conn.Close()
 			conn.Abort()
@@ -430,7 +432,7 @@ func runNATS() {
 			continue
 		}
 
-		logger.Info("subscribed", "display", natsDisplaySubject, "discovery", natsDiscoverySubject)
+		logger.Info("subscribed", "display", displaySubj, "discovery", natsDiscoverySubject)
 		statusChan <- "NATS OK"
 		natsConn = &conn
 
@@ -547,7 +549,7 @@ func publishStatus(conn *tcp.Conn) {
 		logger.Error("status marshal failed", "error", err)
 		return
 	}
-	pubLine := "PUB " + natsStatusSubject + " " + strconv.Itoa(len(payload)) + "\r\n"
+	pubLine := "PUB " + natsStatusSubject() + " " + strconv.Itoa(len(payload)) + "\r\n"
 	if _, err := connPtr.Write([]byte(pubLine)); err != nil {
 		logger.Error("status publish failed", "error", err)
 		return

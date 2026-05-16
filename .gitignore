@@ -1,3 +1,5 @@
 *.elf
 *.hex
 *.uf2
+build/
+zgen_pico_config.go

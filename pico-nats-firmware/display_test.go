@@ -365,6 +365,9 @@ func TestBuildStatusPayloadAssigned(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	s := string(data)
+	if !strings.Contains(s, `"picoId":"pico-01"`) {
+		t.Error("missing picoId:pico-01")
+	}
 	if !strings.Contains(s, `"state":"assigned"`) {
 		t.Error("missing state:assigned")
 	}
@@ -625,6 +628,19 @@ func TestFormatStatusBarUnicodeSessionID(t *testing.T) {
 	want := "assigned éàç12345"
 	if got != want {
 		t.Errorf("formatStatusBar = %q, want %q", got, want)
+	}
+}
+
+// TestNatsSubjectFunctions verifies that natsDisplaySubject() and
+// natsStatusSubject() embed the current picoID value ("pico-01" default).
+func TestNatsSubjectFunctions(t *testing.T) {
+	displaySubj := natsDisplaySubject()
+	if displaySubj != "pico.pico-01.display" {
+		t.Errorf("natsDisplaySubject() = %q, want %q", displaySubj, "pico.pico-01.display")
+	}
+	statusSubj := natsStatusSubject()
+	if statusSubj != "pico.pico-01.status" {
+		t.Errorf("natsStatusSubject() = %q, want %q", statusSubj, "pico.pico-01.status")
 	}
 }
 
