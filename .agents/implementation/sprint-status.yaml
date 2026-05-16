@@ -6,7 +6,7 @@ story_location: .agents/implementation/stories
 development_status:
   epic-001: backlog
   story-001-01: done
-  story-001-02: review
+  story-001-02: done
   story-001-03: backlog
   story-001-04: backlog
   epic-001-retrospective: optional
