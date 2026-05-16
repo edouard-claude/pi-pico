@@ -1,6 +1,14 @@
 package main
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strconv"
+	"strings"
+)
+
+// picoID is the hardware identity constant for this Pico device.
+// Overridable via -ldflags "-X main.picoID=pico-XX" in story-001-04.
+const picoID = "pico-01"
 
 // displayMsg is the wire format for display commands received over NATS.
 type displayMsg struct {
@@ -81,4 +89,74 @@ func splitAtRune(s string, n int) (string, string) {
 		i++
 	}
 	return s, ""
+}
+
+// ====== Status & Discovery Protocol ======
+
+// statusMsg is the wire format for heartbeat/status messages published by the Pico.
+type statusMsg struct {
+	Type      string  `json:"type"`      // "status"
+	PicoID    string  `json:"picoId"`
+	State     string  `json:"state"`     // "idle" | "assigned" | "error"
+	SessionID *string `json:"sessionId"` // null when idle/error
+	WifiRssi  int     `json:"wifiRssi"`
+	Uptime    float64 `json:"uptime"`    // seconds
+}
+
+// discoveryMsg is the wire format for discovery requests received by the Pico.
+type discoveryMsg struct {
+	Type   string `json:"type"`   // "discovery"
+	Action string `json:"action"` // "ping"
+}
+
+// msgLine holds the parsed fields of a NATS MSG protocol line.
+type msgLine struct {
+	subject string
+	sid     string
+	length  int
+}
+
+// buildStatusPayload marshals a status message with the current Pico state.
+// sessionID is only included when state is "assigned" and non-empty.
+func buildStatusPayload(state, sessionID string, uptime float64, wifiRssi int) ([]byte, error) {
+	var sidPtr *string
+	if state == "assigned" && sessionID != "" {
+		sidPtr = &sessionID
+	}
+	msg := statusMsg{
+		Type:      "status",
+		PicoID:    picoID,
+		State:     state,
+		SessionID: sidPtr,
+		WifiRssi:  wifiRssi,
+		Uptime:    uptime,
+	}
+	return json.Marshal(msg)
+}
+
+// parseDiscoveryJSON unmarshals a JSON payload into a discoveryMsg.
+func parseDiscoveryJSON(payload string) (discoveryMsg, error) {
+	var dm discoveryMsg
+	err := json.Unmarshal([]byte(payload), &dm)
+	return dm, err
+}
+
+// parseMSGLine extracts subject, sid, and length from a NATS MSG protocol line.
+// Format: MSG <subject> <sid> [reply-to] <#bytes>
+// When no reply-to is present, parts[3] is the length (4 parts total).
+func parseMSGLine(line string) msgLine {
+	parts := strings.SplitN(line, " ", 5)
+	m := msgLine{}
+	if len(parts) >= 3 {
+		m.subject = parts[1]
+		m.sid = parts[2]
+	}
+	if len(parts) == 4 {
+		// No reply-to: parts[3] is length
+		m.length, _ = strconv.Atoi(parts[3])
+	} else if len(parts) >= 5 {
+		// Has reply-to: parts[3] is reply-to, parts[4] is length
+		m.length, _ = strconv.Atoi(parts[4])
+	}
+	return m
 }

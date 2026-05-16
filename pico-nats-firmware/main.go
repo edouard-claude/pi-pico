@@ -23,7 +23,10 @@ const (
 	wifiPassword = ""
 	natsHost     = "demo.nats.io"
 	natsPort     = 4222
-	natsSubject  = "pico.oled"
+
+	natsDisplaySubject   = "pico." + picoID + ".display"
+	natsStatusSubject    = "pico." + picoID + ".status"
+	natsDiscoverySubject = "pico.discovery"
 )
 
 // OLED pins
@@ -65,6 +68,20 @@ var (
 
 var msgChan = make(chan displayMsg, 1)
 var statusChan = make(chan string, 4)
+
+// Firmware uptime tracking
+var startTime = time.Now()
+
+func uptime() float64 {
+	return time.Since(startTime).Seconds()
+}
+
+// wifiRssi returns the WiFi RSSI in dBm.
+// Currently returns 0 — the cyw43439 driver does not yet expose RSSI
+// (tracked in epic-001-02 technical notes).
+func wifiRssi() int {
+	return 0
+}
 
 // ====== OLED Driver ======
 
@@ -399,18 +416,27 @@ func runNATS() {
 			continue
 		}
 
-		_, err = conn.Write([]byte("SUB " + natsSubject + " 1\r\n"))
+		_, err = conn.Write([]byte("SUB " + natsDisplaySubject + " 1\r\n"))
+		if err != nil {
+			conn.Close()
+			conn.Abort()
+			continue
+		}
+		_, err = conn.Write([]byte("SUB " + natsDiscoverySubject + " 2\r\n"))
 		if err != nil {
 			conn.Close()
 			conn.Abort()
 			continue
 		}
 
-		logger.Info("subscribed", "subject", natsSubject)
+		logger.Info("subscribed", "display", natsDisplaySubject, "discovery", natsDiscoverySubject)
 		statusChan <- "NATS OK"
 		natsConn = &conn
 
+		heartbeatDone := make(chan struct{})
+		go heartbeatLoop(&conn, heartbeatDone)
 		handleNATS(&conn)
+		close(heartbeatDone) // signal heartbeat to stop before closing connection
 
 		natsConn = nil
 		conn.Close()
@@ -454,7 +480,13 @@ func handleNATS(conn *tcp.Conn) {
 			}
 
 			if strings.HasPrefix(line, "MSG ") {
-				if i+1 < len(lines) {
+				ml := parseMSGLine(line)
+				if i+1 >= len(lines) || (ml.length > 0 && len(lines[i+1]) < ml.length) {
+					logger.Warn("msg payload truncated or missing", "sid", ml.sid, "expected", ml.length)
+					continue
+				}
+				switch ml.sid {
+				case "1": // display
 					payload := lines[i+1]
 					dm, err := parseDisplayJSON(payload)
 					if err != nil {
@@ -476,12 +508,70 @@ func handleNATS(conn *tcp.Conn) {
 						}
 						msgChan <- dm
 					}
+				case "2": // discovery
+					payload := lines[i+1]
+					dm, err := parseDiscoveryJSON(payload)
+					if err != nil {
+						logger.Info("discovery parse error", "error", err)
+						continue
+					}
+					if dm.Type == "discovery" && dm.Action == "ping" {
+						publishStatus(conn)
+						logger.Info("discovery ping responded")
+					}
+				default:
+					// Unknown SID — silently skip
+					logger.Info("msg on unknown sid", "sid", ml.sid, "subject", ml.subject)
 				}
 				continue
 			}
 
 			// Unrecognized protocol line (e.g. -ERR, INFO re-sent)
 			logger.Warn("unrecognized nats line", "line", line)
+		}
+	}
+}
+
+// ====== Status Publishing & Heartbeat ======
+
+// publishStatus sends the current Pico state on pico.{id}.status via the given NATS connection.
+// It reads displayState, currentSessionID, and uptime/wifiRssi from package-level state.
+func publishStatus(conn *tcp.Conn) {
+	connPtr := conn
+	if connPtr == nil {
+		return
+	}
+	payload, err := buildStatusPayload(displayState, currentSessionID, uptime(), wifiRssi())
+	if err != nil {
+		logger.Error("status marshal failed", "error", err)
+		return
+	}
+	pubLine := "PUB " + natsStatusSubject + " " + strconv.Itoa(len(payload)) + "\r\n"
+	if _, err := connPtr.Write([]byte(pubLine)); err != nil {
+		logger.Error("status publish failed", "error", err)
+		return
+	}
+	if _, err := connPtr.Write(payload); err != nil {
+		logger.Error("status payload write failed", "error", err)
+		return
+	}
+	if _, err := connPtr.Write([]byte("\r\n")); err != nil {
+		logger.Error("status crlf write failed", "error", err)
+		return
+	}
+	logger.Info("status published", "state", displayState, "sessionId", currentSessionID)
+}
+
+// heartbeatLoop publishes the status every 30s until the done channel is closed.
+func heartbeatLoop(conn *tcp.Conn, done <-chan struct{}) {
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-ticker.C:
+			publishStatus(conn)
 		}
 	}
 }
