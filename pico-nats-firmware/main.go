@@ -64,6 +64,7 @@ var (
 	currentSessionID string
 	scrollOffset     int
 	displayState     = "starting"
+	lastDisplayTime  time.Time
 )
 
 var msgChan = make(chan displayMsg, 1)
@@ -658,6 +659,7 @@ func displayLoop() {
 		// Check for new NATS messages
 		select {
 		case dm := <-msgChan:
+			lastDisplayTime = time.Now()
 			// Action dispatch — mirrors resolveAction() in protocol.go.
 			// Keep logic synchronized between these two sites.
 			switch dm.Action {
@@ -681,16 +683,7 @@ func displayLoop() {
 				displayState = "assigned"
 			}
 			// Update status bar with state + session ID (truncated to 8 chars)
-			sid := currentSessionID
-			if runeLen(sid) > 8 {
-				head, _ := splitAtRune(sid, 8)
-				sid = head
-			}
-			if sid != "" {
-				statusText = displayState + " " + sid
-			} else {
-				statusText = displayState
-			}
+			statusText = formatStatusBar(displayState, currentSessionID)
 			scrollTick = time.Now()
 			needRefresh = true
 		default:
@@ -727,6 +720,23 @@ func displayLoop() {
 				needRefresh = true
 			}
 			time.Sleep(300 * time.Millisecond) // debounce
+		}
+
+		// 60s inactivity fallback: show "En attente…" if no display message received
+		if shouldShowFallback(displayState, time.Since(lastDisplayTime)) &&
+			!(len(currentLines) == 1 && currentLines[0] == "En attente…") {
+			currentLines = []string{"En attente…"}
+			scrollOffset = 0
+			needRefresh = true
+		}
+
+		// Maintain dynamic status bar when past connection phase
+		if displayState != "starting" && len(statusChan) == 0 {
+			expectedText := formatStatusBar(displayState, currentSessionID)
+			if statusText != expectedText {
+				statusText = expectedText
+				needRefresh = true
+			}
 		}
 
 		if needRefresh {

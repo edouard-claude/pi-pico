@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // picoID is the hardware identity constant for this Pico device.
@@ -89,6 +90,26 @@ func splitAtRune(s string, n int) (string, string) {
 		i++
 	}
 	return s, ""
+}
+
+// ====== Timeout & Fallback ======
+
+// shouldShowFallback returns true if the 60s inactivity fallback should be shown.
+func shouldShowFallback(state string, elapsed time.Duration) bool {
+	return state == "assigned" && elapsed > 60*time.Second
+}
+
+// formatStatusBar returns the status bar text for a given state and session ID.
+// sessionID is truncated to 8 characters maximum.
+func formatStatusBar(state, sessionID string) string {
+	if sessionID != "" {
+		if runeLen(sessionID) > 8 {
+			head, _ := splitAtRune(sessionID, 8)
+			sessionID = head
+		}
+		return state + " " + sessionID
+	}
+	return state
 }
 
 // ====== Status & Discovery Protocol ======

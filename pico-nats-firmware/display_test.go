@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestParseValidDisplayMessage tests that a complete valid display JSON
@@ -515,6 +516,115 @@ func TestParseMSGLineMalformed(t *testing.T) {
 				t.Errorf("length = %d, want %d", ml.length, tt.wantLen)
 			}
 		})
+	}
+}
+
+// ====== Timeout & Fallback Tests ======
+
+// TestShouldShowFallbackAssignedExpired verifies fallback triggers
+// when state is "assigned" and more than 60s have elapsed.
+func TestShouldShowFallbackAssignedExpired(t *testing.T) {
+	if !shouldShowFallback("assigned", 61*time.Second) {
+		t.Error("shouldShowFallback(assigned, 61s) should be true")
+	}
+}
+
+// TestShouldShowFallbackAssignedNotExpired verifies fallback does NOT trigger
+// when state is "assigned" but less than 60s have elapsed.
+func TestShouldShowFallbackAssignedNotExpired(t *testing.T) {
+	if shouldShowFallback("assigned", 30*time.Second) {
+		t.Error("shouldShowFallback(assigned, 30s) should be false")
+	}
+}
+
+// TestShouldShowFallbackAssignedExactBoundary verifies fallback does NOT trigger
+// at exactly 60s (must be strictly greater than 60s).
+func TestShouldShowFallbackAssignedExactBoundary(t *testing.T) {
+	if shouldShowFallback("assigned", 60*time.Second) {
+		t.Error("shouldShowFallback(assigned, 60s) should be false (strictly greater)")
+	}
+}
+
+// TestShouldShowFallbackIdle verifies fallback does NOT trigger for idle state
+// even after 2 minutes (idle is exempt per AC3).
+func TestShouldShowFallbackIdle(t *testing.T) {
+	if shouldShowFallback("idle", 120*time.Second) {
+		t.Error("shouldShowFallback(idle, 120s) should be false")
+	}
+}
+
+// TestShouldShowFallbackStarting verifies fallback does NOT trigger
+// for starting state (pre-connection phase).
+func TestShouldShowFallbackStarting(t *testing.T) {
+	if shouldShowFallback("starting", 120*time.Second) {
+		t.Error("shouldShowFallback(starting, 120s) should be false")
+	}
+}
+
+// TestShouldShowFallbackError verifies fallback does NOT trigger for error state.
+// Only "assigned" triggers the fallback.
+func TestShouldShowFallbackError(t *testing.T) {
+	if shouldShowFallback("error", 120*time.Second) {
+		t.Error("shouldShowFallback(error, 120s) should be false")
+	}
+}
+
+// TestFormatStatusBarAssignedWithSession verifies the status bar format
+// for assigned state with a short session ID.
+func TestFormatStatusBarAssignedWithSession(t *testing.T) {
+	got := formatStatusBar("assigned", "abc123")
+	want := "assigned abc123"
+	if got != want {
+		t.Errorf("formatStatusBar = %q, want %q", got, want)
+	}
+}
+
+// TestFormatStatusBarAssignedEmptySession verifies the status bar format
+// for assigned state with empty session ID (no trailing space).
+func TestFormatStatusBarAssignedEmptySession(t *testing.T) {
+	got := formatStatusBar("assigned", "")
+	want := "assigned"
+	if got != want {
+		t.Errorf("formatStatusBar = %q, want %q", got, want)
+	}
+}
+
+// TestFormatStatusBarIdle verifies the status bar format for idle state.
+func TestFormatStatusBarIdle(t *testing.T) {
+	got := formatStatusBar("idle", "")
+	want := "idle"
+	if got != want {
+		t.Errorf("formatStatusBar = %q, want %q", got, want)
+	}
+}
+
+// TestFormatStatusBarError verifies the status bar format for error state
+// (future-proof — error transitions are not yet implemented).
+func TestFormatStatusBarError(t *testing.T) {
+	got := formatStatusBar("error", "")
+	want := "error"
+	if got != want {
+		t.Errorf("formatStatusBar = %q, want %q", got, want)
+	}
+}
+
+// TestFormatStatusBarLongSessionID verifies session ID truncation
+// to 8 runes maximum.
+func TestFormatStatusBarLongSessionID(t *testing.T) {
+	got := formatStatusBar("assigned", "abcdefghijkl")
+	want := "assigned abcdefgh"
+	if got != want {
+		t.Errorf("formatStatusBar = %q, want %q", got, want)
+	}
+}
+
+// TestFormatStatusBarUnicodeSessionID verifies that rune-based truncation
+// correctly handles multi-byte Unicode characters (8 runes = 8 chars).
+func TestFormatStatusBarUnicodeSessionID(t *testing.T) {
+	got := formatStatusBar("assigned", "éàç12345")
+	want := "assigned éàç12345"
+	if got != want {
+		t.Errorf("formatStatusBar = %q, want %q", got, want)
 	}
 }
 
