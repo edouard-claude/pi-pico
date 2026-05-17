@@ -1,0 +1,7 @@
+{
+  "name": "pico-nats",
+  "private": true,
+  "dependencies": {
+    "nats": "^2.29.3"
+  }
+}

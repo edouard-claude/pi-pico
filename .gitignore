@@ -3,3 +3,11 @@
 *.uf2
 build/
 zgen_pico_config.go
+node_modules/
+.pi-cdad/
+contracts/
+.agents/internal/
+# pi-cdad runtime state (machine-local, not for versioning)
+.pi-cdad/logs/
+.pi-cdad/state/retries.json
+.pi-cdad/state/coverage.jsonl
